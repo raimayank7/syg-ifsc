@@ -42,6 +42,26 @@
     });
   });
 
+  /* NBFC search: the registered list (name or CIN) or the cancelled list (name), loaded on first use */
+  $$('[data-nbfc-search]').forEach(function (inp) {
+    var data = null, outBox = inp.closest('p').nextElementSibling, can = inp.getAttribute('data-mode') === 'can';
+    var KN = { P2P: 'P2P lending platform', MFI: 'Microfinance', HFC: 'Housing finance', AA: 'Account aggregator', CIC: 'Core investment', Factor: 'Factoring', IFC: 'Infrastructure finance', IDF: 'Infrastructure debt fund', PD: 'Primary dealer', NOFHC: 'Financial holding', MGC: 'Mortgage guarantee', 'Type-I': 'Type I (no public funds)', ICC: 'Investment and credit' };
+    function load() { return data || (data = N.json(inp.getAttribute('data-nbfc-search'))); }
+    inp.addEventListener('focus', function () { load().catch(function () {}); }, { once: true });
+    inp.addEventListener('input', function () {
+      var q = inp.value.toLowerCase().replace(/\s+/g, ' ').trim();
+      if (q.length < 3) { outBox.innerHTML = ''; return; }
+      load().then(function (j) {
+        var words = q.split(' '), hits = j.r.filter(function (r) { var t = (r[0] + ' ' + (can ? '' : r[5])).toLowerCase(); return words.every(function (w) { return t.indexOf(w) > -1; }); });
+        outBox.innerHTML = '<p class="hint">' + (hits.length ? hits.length.toLocaleString('en-IN') + (hits.length === 1 ? ' match' : ' matches') + (hits.length > 30 ? '; the first 30 are shown, type more letters' : '') : 'No match in this list (as on ' + esc(j.asof) + '). Check the spelling, or try one word of the name.') + '</p>' +
+          (hits.length ? '<ul class="dym">' + hits.slice(0, 30).map(function (r) {
+            return can ? '<li><b>' + esc(r[0]) + '</b> <span>Registration cancelled · RBI ' + esc(r[1]) + ' office</span></li>'
+              : '<li><b>' + esc(r[0]) + '</b> <span>' + esc(KN[r[1]] || r[1]) + ' · ' + esc(r[3]) + ' layer · RBI ' + esc(r[2]) + ' office' + (r[4] ? ' · <b>takes deposits</b>' : '') + (r[5] ? ' · <span class="mono">' + esc(r[5]) + '</span>' : '') + '</span></li>';
+          }).join('') + '</ul>' : '');
+      }).catch(function () { outBox.innerHTML = '<p class="hint">The list did not load. Check your connection and try again.</p>'; });
+    });
+  });
+
   /* bank search on the home page */
   var bq = $('[data-bank-search]'), bout = $('[data-bank-out]');
   if (bq) {
