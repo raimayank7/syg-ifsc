@@ -169,3 +169,15 @@ ul.dym{list-style:none;margin:0;padding:0}
 ul.dym li{padding:8px 0;border-bottom:1px solid var(--line,#ddd);display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline}
 ul.dym li a{font-weight:700;min-height:44px;display:inline-flex;align-items:center;overflow-wrap:anywhere}
 ul.dym li span{flex:1 1 220px;min-width:0}
+
+/* Google ads must never lie on top of our content (audit 3 Dec 2026).
+   1. An ad Google could not fill keeps an invisible frame in place: hide it (this rule is the one in Google's AdSense help, "Hide unfilled ad units").
+   2. The page uses color-scheme:dark in dark mode; an ad frame whose own page is light then gets a solid WHITE backdrop from the browser
+      (the white boxes over the IFSC cards). Giving the frame the light scheme lets it stay see-through until the ad itself draws.
+   3. Auto ads put into a card grid take a whole row instead of one cell, and never make the page wider than the screen. */
+ins.adsbygoogle[data-ad-status=unfilled],.google-auto-placed:has(ins[data-ad-status=unfilled]){display:none!important}
+ins.adsbygoogle,ins.adsbygoogle iframe,.google-auto-placed,.google-auto-placed iframe,iframe[id^=aswift_],iframe[id^=google_ads_iframe]{color-scheme:light;background:transparent}
+ins.adsbygoogle,.google-auto-placed{max-width:100%!important;overflow:hidden}
+:is(.grid,.cards,.tiles,ul,ol)>:is(.google-auto-placed,ins.adsbygoogle){grid-column:1/-1;list-style:none}
+html,body{overflow-x:clip}
+.note.warn{border-left:4px solid var(--stamp);background:color-mix(in srgb,var(--stamp) 10%,var(--surface))}

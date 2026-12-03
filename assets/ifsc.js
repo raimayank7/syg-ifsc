@@ -107,7 +107,7 @@
         if (r[2] && r[1].toLowerCase().indexOf(r[2].toLowerCase()) > -1) r[2] = '';   // the place is already in the branch name
         var tag = function (on, name) { return '<span class="tag ' + (on ? 'yes' : 'no') + '">' + name + '</span>'; };
         var line = b[0] + ', ' + r[1] + ' branch' + (r[2] ? ', ' + r[2] : '') + ': IFSC ' + code + (r[5] ? ', MICR ' + r[5] : '');
-        var was = from && from.n === code ? '<p class="note">This is the code that replaced the old code <b class="mono">' + esc(from.o) + '</b>. ' + esc(from.w) + '</p>' : '';
+        var was = from && from.n === code ? '<p class="note">This is the code that replaced the old code <b class="mono">' + esc(from.o) + '</b>. ' + esc(from.w) + '</p>' + (from.f ? '<p class="note warn"><b>Check before you pay:</b> the old branch was at PIN code <b class="mono">' + esc(from.f) + '</b>, and this branch is in another place. The list of the bank joins the two, but some branches were moved or merged into a branch in a nearby town. Confirm the code with the bank or the account holder before you send money.</p>' : '') : '';
         from = null;
         if (swiftNote && r[7] === swiftNote) was = '<p class="note">The SWIFT code <b class="mono">' + esc(swiftNote) + '</b> belongs to this branch. A sender abroad uses the SWIFT code; the IFSC code below is for transfers inside India.</p>' + was;
         swiftNote = null;
@@ -261,8 +261,9 @@
           'The account itself is safe: it is now an account of ' + esc(ev.into) + '.</p>';
         if (r[7]) {
           if (r[9]) what += '<p>After the merger this branch first got the ' + esc(ev.into) + ' code <b class="mono">' + esc(r[9]) + '</b>, which has left the list of the Reserve Bank since.' + (r[8] === 3 ? ' ' + esc(ev.into) + ' later listed the branch it was joined with.' : ' We found the current branch by its name and place.') + '</p>';
+          if (r[10]) what += '<p class="note warn">The branch the bank lists for this old code is in another place (another PIN code and town). Confirm with ' + esc(ev.into) + ' before you send money to it.</p>';
           what += '<p class="ask"><b>Do you want to know the new IFSC code of this branch?</b></p>';
-          acts = '<button class="btn" type="button" data-new="' + esc(r[7]) + '" data-old="' + code + '" data-why="' + esc(r[8] === 3 ? 'It comes from the list of old and new codes that ' + ev.into + ' published for these branches, and it is in the current list.' : r[8] === 1 && ev.grp === 'sbi' ? 'It follows the numbering in the lists State Bank of India published after the merger, and it is in the current list.' : r[8] === 1 ? 'It is worked out by the rule ' + ev.into + ' published for these branches, and it is in the current list.' : 'We matched it by branch name and place, so confirm it with ' + ev.into + ' before you pay.') + '">Yes, show the new code</button>' +
+          acts = '<button class="btn" type="button" data-new="' + esc(r[7]) + '" data-old="' + code + '" data-far="' + esc(r[10] || '') + '" data-why="' + esc(r[8] === 3 ? 'It comes from the list of old and new codes that ' + ev.into + ' published for these branches, and it is in the current list.' : r[8] === 1 && ev.grp === 'sbi' ? 'It follows the numbering in the lists State Bank of India published after the merger, and it is in the current list.' : r[8] === 1 ? 'It is worked out by the rule ' + ev.into + ' published for these branches, and it is in the current list.' : 'We matched it by branch name and place, so confirm it with ' + ev.into + ' before you pay.') + '">Yes, show the new code</button>' +
             '<a class="btn ghost" href="/merged-banks/' + ev.slug + '/">No, tell me about the merger</a>';
         } else {
           if (r[9]) what += '<p>After the merger this branch first got the ' + esc(ev.into) + ' code <b class="mono">' + esc(r[9]) + '</b>. That code has left the list of the Reserve Bank too, so it does not work for payments either.</p>';
@@ -283,7 +284,7 @@
         what = '<p><b>What happened:</b> ' + esc(r[1]) + ' is still working, but this branch code is no longer in the list of the Reserve Bank. A bank takes a code out when it closes a branch, joins it with a nearby branch or gives the branch a new code. ' +
           'The accounts were not closed: they moved to another branch of ' + esc(r[1]) + ', and that branch has its own code.</p>' +
           (r[7] ? '<p class="ask"><b>' + (r[8] === 3 ? esc(r[1]) + ' listed the branch that took this one over.' : 'We found a current branch with the same name in the same place.') + ' Do you want to see its code?</b></p>' : '<p>Ask the account holder for the code printed on a new cheque book or passbook, or look for the branch below.</p>');
-        acts = (r[7] ? '<button class="btn" type="button" data-new="' + esc(r[7]) + '" data-old="' + code + '" data-why="' + (r[8] === 3 ? 'It comes from the list of joined branches that the bank published, and it is in the current list.' : 'We matched it by branch name and place, so confirm it with the bank before you pay.') + '">Yes, show that code</button>' : '') +
+        acts = (r[7] ? '<button class="btn" type="button" data-new="' + esc(r[7]) + '" data-old="' + code + '" data-far="' + esc(r[10] || '') + '" data-why="' + (r[8] === 3 ? 'It comes from the list of joined branches that the bank published, and it is in the current list.' : 'We matched it by branch name and place, so confirm it with the bank before you pay.') + '">Yes, show that code</button>' : '') +
           '<a class="btn' + (r[7] ? ' ghost' : '') + '" href="/bank/' + cur[1] + '/' + (s[1] ? s[1] + '/' : '') + '">See ' + esc(r[1]) + ' branches' + (s[0] ? ' in ' + esc(s[0]) : '') + '</a>';
       } else {
         head = 'This is an old code of ' + esc(r[1]);
@@ -300,7 +301,7 @@
   d.addEventListener('click', function (e) {
     var b = e.target.closest('[data-new]');
     if (!b || !form) return;
-    from = { n: b.getAttribute('data-new'), o: b.getAttribute('data-old'), w: b.getAttribute('data-why') };
+    from = { n: b.getAttribute('data-new'), o: b.getAttribute('data-old'), w: b.getAttribute('data-why'), f: b.getAttribute('data-far') || '' };
     form.ifsc.value = from.n; check(from.n);
   });
   function recent() {
