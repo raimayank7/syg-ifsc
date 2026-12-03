@@ -70,13 +70,15 @@
     if (code.length === 11 && code.charAt(4) === 'O') code = code.slice(0, 4) + '0' + code.slice(5);   // letter O typed for the zero
     if (!/^[A-Z]{4}0[A-Z0-9]{6}$/.test(code)) {
       var why = code.length !== 11 ? 'It has ' + code.length + ' characters; an IFSC code has exactly 11.' : !/^[A-Z]{4}/.test(code) ? 'The first 4 characters must be letters (the bank).' : 'The 5th character must be the digit zero.';
-      say('<h2>This is not a valid IFSC code</h2><p class="big">' + esc(code) + '</p><p>' + why + '</p>'); return;
+      say('<h2>This is not a valid IFSC code</h2><p class="big">' + esc(code) + '</p><p>' + why + '</p>');
+      getIndex().then(function (ix) { suggest(ix, code); }).catch(function () {});
+      return;
     }
     out.innerHTML = '<div class="shim" style="height:150px;margin-top:14px"></div>';
     getIndex().then(function (ix) {
       var bank4 = code.slice(0, 4), part = ix.parts[bank4];
-      var none = function () { say('<h2>No bank uses the code ' + esc(bank4) + '</h2><p class="big">' + esc(code) + '</p><p>The first four letters do not belong to any bank in our list (data as of ' + esc(ix.asof) + '), and the code is not in the older lists we keep either. Check the letters with the person who gave you the code.</p>'); };
-      var missing = function () { say('<h2>Branch not found</h2><p class="big">' + esc(code) + '</p><p>The bank code ' + esc(bank4) + ' exists, but no branch has this exact code in our list (data as of ' + esc(ix.asof) + '), and it is not among the old codes we keep. It may be mistyped or very new. Check it on the cheque book or with the bank.</p>'); };
+      var none = function () { say('<h2>No bank uses the code ' + esc(bank4) + '</h2><p class="big">' + esc(code) + '</p><p>The first four letters do not belong to any bank in our list (data as of ' + esc(ix.asof) + '), and the code is not in the older lists we keep either. Check the letters with the person who gave you the code.</p>'); suggest(ix, code); };
+      var missing = function () { say('<h2>Branch not found</h2><p class="big">' + esc(code) + '</p><p>The bank code ' + esc(bank4) + ' exists, but no branch has this exact code in our list (data as of ' + esc(ix.asof) + '), and it is not among the old codes we keep. It may be mistyped or very new. Check it on the cheque book or with the bank.</p>'); suggest(ix, code); };
       if (part == null) return oldCode(ix, code, none);
       return N.json('/data/' + bank4 + (part ? '-' + (code.slice(4).split('').reduce(function (n, c) { return n + c.charCodeAt(0); }, 0) % part) : '') + '.json').then(function (j) {
         var r = j[code.slice(4)];
@@ -105,6 +107,69 @@
       });
     }).catch(function () { say('<h2>The data did not load</h2><p>Check your internet connection and press Check code again.</p>'); });
   }
+  /* "Did you mean": a code that is not in the list is tried with the usual typing slips (look-alike characters such as
+     I/L/1, O/0, S/5, B/8; two characters swapped; one character wrong, missing or extra), and the real codes found that way
+     are offered below the message. It reads only the checker's own data files and never calls a code right unless that
+     exact code is in the list. */
+  var LOOK = { I: '1L', L: 'I1', 1: 'IL', O: '0DQ', 0: 'OD', D: '0O', Q: 'O0', S: '5', 5: 'S', B: '8', 8: 'B', Z: '2', 2: 'Z', G: '6', 6: 'G', U: 'V', V: 'U', T: '7', 7: 'T' };
+  var ABC = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', DIG = '0123456789';
+  var GOOD = /^[A-Z]{4}0[A-Z0-9]{6}$/;
+  function variants(code) {
+    var seen = {}, res = [];
+    function add(c, rank) { if (c !== code && GOOD.test(c) && !(c in seen)) { seen[c] = 1; res.push([c, rank]); } }
+    function set(s, i, ch) { return s.slice(0, i) + ch + s.slice(i + 1); }
+    var i, j, k, m, s, look, l2, pool;
+    if (code.length === 11) {
+      for (i = 0; i < 11; i++) { look = LOOK[code[i]] || ''; for (k = 0; k < look.length; k++) add(set(code, i, look[k]), 1); }   // one look-alike
+      for (i = 0; i < 10; i++) add(code.slice(0, i) + code[i + 1] + code[i] + code.slice(i + 2), 1);                       // two swapped
+      for (i = 0; i < 11; i++) { look = LOOK[code[i]] || ''; for (k = 0; k < look.length; k++) { s = set(code, i, look[k]);   // two look-alikes
+        for (j = i + 1; j < 11; j++) { l2 = LOOK[code[j]] || ''; for (m = 0; m < l2.length; m++) add(set(s, j, l2[m]), 2); } } }
+      for (i = 0; i < 11; i++) { pool = i === 4 ? '0' : i < 4 ? ABC : (/[0-9]/.test(code[i]) ? DIG : ABC + DIG);           // one wrong character
+        for (k = 0; k < pool.length; k++) add(set(code, i, pool[k]), 3); }
+    } else if (code.length === 10) {                                                                                        // one character missing
+      for (i = 0; i <= 10; i++) { pool = i < 4 ? ABC : i === 4 ? '0' : ABC + DIG; for (k = 0; k < pool.length; k++) add(code.slice(0, i) + pool[k] + code.slice(i), i === 4 ? 1 : 3); }
+    } else if (code.length === 12) {                                                                                        // one character extra
+      for (i = 0; i < 12; i++) add(code.slice(0, i) + code.slice(i + 1), 2);
+    }
+    return res;
+  }
+  function fileOf(ix, c) {
+    var part = ix.parts[c.slice(0, 4)];
+    if (part == null) return null;
+    return '/data/' + c.slice(0, 4) + (part ? '-' + (c.slice(4).split('').reduce(function (n, x) { return n + x.charCodeAt(0); }, 0) % part) : '') + '.json';
+  }
+  function suggest(ix, code) {
+    var host = $('.result', out); if (!host) return;
+    var box = d.createElement('div'); box.className = 'dym-box'; host.appendChild(box);
+    var files = {}, order = [];
+    variants(code).forEach(function (v) {
+      var f = fileOf(ix, v[0]); if (!f) return;
+      if (!files[f]) { files[f] = { best: v[1], list: [] }; order.push(f); }
+      files[f].best = Math.min(files[f].best, v[1]); files[f].list.push(v);
+    });
+    order.sort(function (a, b) { return files[a].best - files[b].best || files[b].list.length - files[a].list.length; });
+    order = order.slice(0, 8);   // at most 8 small data files, so a phone is not kept waiting
+    if (!order.length) return;
+    box.innerHTML = '<p class="hint">Looking for codes you may have meant…</p>';
+    Promise.all(order.map(function (f) { return N.json(f).then(function (j) { return [f, j]; }, function () { return [f, {}]; }); })).then(function (res) {
+      if (!host.isConnected) return;
+      var hits = [];
+      res.forEach(function (x) { files[x[0]].list.forEach(function (v) { var r = x[1][v[0].slice(4)]; if (r) hits.push([v[0], v[1], r]); }); });
+      hits.sort(function (a, b) { return a[1] - b[1]; });
+      if (!hits.length) { box.innerHTML = '<p class="hint">We found no real code that is one typing slip away from this one.</p>'; return; }
+      var top = hits.slice(0, 5);
+      box.innerHTML = '<h3>Did you mean' + (top.length > 1 ? ' one of these' : '') + '?</h3><ul class="dym">' + top.map(function (h) {
+        var b = ix.banks[h[2][0]] || ['', ''], s = ix.states[h[2][3]] || ['', ''];
+        return '<li><a class="mono" href="/?ifsc=' + h[0] + '#check" data-pick="' + h[0] + '">' + h[0] + '</a> <span>' + esc(b[0]) + ', ' + esc(h[2][1]) +
+          (h[2][2] && h[2][1].toLowerCase().indexOf(h[2][2].toLowerCase()) < 0 ? ', ' + esc(h[2][2]) : '') + (s[0] ? ', ' + esc(s[0]) : '') + '</span></li>';
+      }).join('') + '</ul><p class="hint">These real codes differ from what you typed by one common typing slip. Pick the one that matches the branch on the cheque book or passbook; do not guess for a payment.</p>';
+    });
+  }
+  d.addEventListener('click', function (e) {
+    var a = e.target.closest('[data-pick]');
+    if (!a || !form) return;
+    e.preventDefault(); form.ifsc.value = a.getAttribute('data-pick'); check(form.ifsc.value);
+  });
   /* a SWIFT code: the branch it belongs to, where our list has it. A code that is not in the list is never called wrong. */
   var swiftNote = null;
   function swiftCode(code) {
